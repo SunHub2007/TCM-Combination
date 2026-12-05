@@ -1,2 +1,0 @@
-numpy>=1.24
-pyscipopt>=5.0
