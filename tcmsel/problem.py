@@ -4,7 +4,7 @@ For x in {0,1}^N and S = {i : x_i = 1}, all objectives are minimized:
     f1 = -( sum_t w_t a_t(S) / sum_t w_t + lam * sum_{i<j in S} c_ij / Z_c ),  a_t = 1 - exp(-sum_{i in S} e_i b_it)
     f2 = |S|
     f3 = max_{i in S} tau_i + lam * sum_{i<j in S} delta_ij / Z_delta
-subject to 1 <= |S| <= K_MAX.
+subject to 1 <= |S| <= K (the size limit, 10 by default).
 """
 from __future__ import annotations
 
@@ -12,8 +12,26 @@ import pathlib
 
 import numpy as np
 
-K_MAX = 10
+K_MAX = 10      # size limit K; change it with set_size_limit() before loading an instance
 DATA = pathlib.Path(__file__).resolve().parent.parent / 'data' / 'instances'
+SUBPOOL_SIZES = (40, 60)
+SUBPOOL_REPLICATES = 10
+
+
+def set_size_limit(k):
+    """Set the size limit K. The normalizers of the pairwise terms become K(K-1)/2 for instances loaded afterwards."""
+    global K_MAX
+    K_MAX = int(k)
+
+
+def subpool_indices(n, r, pool_size):
+    """Indices of the r-th random sub-pool of n compounds drawn from a pool of pool_size compounds.
+
+    The draw is without replacement by NumPy's default generator (PCG64) with the seed 7,700,000 + 100 n + r;
+    the sub-pools ALL_n<n>_r<r> in data/instances were drawn in this way from the merged pool ALL.
+    """
+    rng = np.random.default_rng(7_700_000 + 100 * n + r)
+    return np.sort(rng.choice(pool_size, size=n, replace=False))
 
 
 class Instance:
@@ -32,6 +50,8 @@ class Instance:
         self.DDI = d['DDI'].astype(float)
         self.Z_ce = float(d['Z_ce'])
         self.Z_ddi = float(d['Z_ddi'])
+        if K_MAX != 10:     # the files store the normalizers for K = 10
+            self.Z_ce = self.Z_ddi = K_MAX * (K_MAX - 1) / 2.0
         self.N, self.T = self.B.shape
         self.EB = self.e[:, None] * self.B
         self.W = float(self.w.sum())
@@ -70,5 +90,5 @@ class Problem:
 
 
 def load(name, no_exposure=False):
-    """Load an instance by name, e.g. 'F1', 'A5', 'P6', or 'ALL_P'."""
+    """Load an instance by name, e.g. 'F1', 'ALL', or the sub-pool 'ALL_n40_r3'."""
     return Instance(DATA / f'{name}.npz', no_exposure=no_exposure)

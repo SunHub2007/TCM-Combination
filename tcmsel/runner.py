@@ -11,14 +11,13 @@ from tcmsel.algorithms import ALGORITHMS
 from tcmsel.core import MOTask
 
 # Fixed index of every instance in the seed formula below; the indices are part of the experimental record
-# and must not be renumbered. F = COPD, A = asthma, P = idiopathic pulmonary fibrosis; ALL, ALL_A, and ALL_P
-# are the merged pools of the three diseases.
+# and must not be renumbered. F1-F8 are the formula pools, ALL their merged pool, and ALL_n<n>_r<r> the
+# random sub-pools of n = 40 and 60 compounds drawn from ALL.
+SUBPOOLS = [f'ALL_n{n}_r{r}' for n in problem.SUBPOOL_SIZES for r in range(problem.SUBPOOL_REPLICATES)]
 INSTANCE_INDEX = {'F1': 0, 'F2': 1, 'F3': 2, 'F4': 3, 'F6': 4, 'F8': 5, 'ALL': 6,
-                  **{name: 30 + i for i, name in enumerate(
-                      ['F5', 'F7', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'ALL_A',
-                       'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'ALL_P'])}}
-INSTANCES = ([f'F{i}' for i in range(1, 9)] + [f'A{i}' for i in range(1, 8)] + [f'P{i}' for i in range(1, 8)]
-             + ['ALL', 'ALL_A', 'ALL_P'])
+                  **{name: 10 + i for i, name in enumerate(SUBPOOLS)},
+                  'F5': 30, 'F7': 31}
+INSTANCES = [f'F{i}' for i in range(1, 9)] + ['ALL'] + SUBPOOLS
 LAMBDAS = [0.0, 0.5, 1.0]
 BUDGETS = [2000, 5000, 10000, 20000]
 POPULATION = 100
@@ -30,9 +29,14 @@ def instance_index(name):
     return INSTANCE_INDEX[name]
 
 
-def random_seed(name, lam, budget, run):
-    """Seed of the random generator for one run (reproduces the reported runs)."""
-    return 9_000_000 + 10_000 * instance_index(name) + 1_000 * LAMBDAS.index(lam) + 100 * BUDGETS.index(budget) + run
+def random_seed(name, lam, budget, run, k_max=10):
+    """Seed of the random generator for one run (reproduces the reported runs).
+
+    Runs with a size limit other than 10 have their own seeds, shifted by 1,000,000 * K.
+    """
+    shift = 0 if k_max == 10 else 1_000_000 * k_max
+    return (9_000_000 + shift + 10_000 * instance_index(name) + 1_000 * LAMBDAS.index(lam)
+            + 100 * BUDGETS.index(budget) + run)
 
 
 def greedy_solutions(task, budget):
@@ -55,11 +59,12 @@ def greedy_solutions(task, budget):
     return (np.array(sols) if sols else None), used
 
 
-def run(name, lam, alg, budget, run_id, greedy=True, no_exposure=False, seed=None):
+def run(name, lam, alg, budget, run_id, greedy=True, no_exposure=False, seed=None, k_max=10):
     """Run one algorithm once and return a dictionary with the final population and run statistics."""
+    problem.set_size_limit(k_max)
     inst = problem.load(name, no_exposure=no_exposure)
     task = MOTask(problem.Problem(inst, lam), N=POPULATION, max_fes=budget,
-                  seed=random_seed(name, lam, budget, run_id) if seed is None else seed)
+                  seed=random_seed(name, lam, budget, run_id, k_max) if seed is None else seed)
     t0, c0 = time.time(), time.process_time()
     cost = 0
     if greedy and alg != 'Random':

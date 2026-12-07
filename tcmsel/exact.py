@@ -11,7 +11,7 @@ import time
 import numpy as np
 from pyscipopt import Model, exp, quicksum
 
-from tcmsel.problem import K_MAX
+from tcmsel import problem
 
 STEP = 0.001
 ETA = 1e-3
@@ -48,12 +48,12 @@ def _model(inst, lam, k, eps3, tlim, gap, r3):
     m.addCons(quicksum(x) >= 1)
     m.addCons(f3 + u3 == eps3)
     obj = m.addVar(lb=-1e6, ub=1e6, name='obj')
-    m.addCons(obj <= efficacy + ETA * (u2 / max(K_MAX - 1, 1) + u3 / r3))
+    m.addCons(obj <= efficacy + ETA * (u2 / max(problem.K_MAX - 1, 1) + u3 / r3))
     m.setObjective(obj, 'maximize')
     return m, x
 
 
-def solve_k(inst, lam, k, t_point=180.0, t_total=720.0, gap=1e-4):
+def solve_k(inst, lam, k, t_point=3600.0, t_total=14400.0, gap=1e-4):
     """Return the points found for size limit k as a list of dictionaries."""
     f3_hi = float(inst.tox.max()) + lam + STEP
     r3 = max(f3_hi - float(inst.tox.min()), 1e-6)
